@@ -1,0 +1,22 @@
+# Core
+numpy
+pandas
+faker
+
+# Modeling
+torch
+xgboost
+shap
+
+# Explainability / evaluation
+scikit-learn
+matplotlib
+
+# LLM layer
+groq
+python-dotenv
+
+# API (optional, for demo)
+fastapi
+uvicorn
+pydantic

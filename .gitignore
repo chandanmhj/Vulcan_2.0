@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+data/raw/*.csv
+data/raw/*.parquet
+data/processed/*.csv
+data/processed/*.parquet
+*.pt
+*.pth
+.ipynb_checkpoints/
