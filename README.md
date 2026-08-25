@@ -60,3 +60,38 @@ fraud-explainability-engine/
 - [ ] Masking layer + LLM explanation pipeline
 - [ ] Evaluation harness + ablation study
 - [ ] Docs / pitch materials
+
+
+(venv) PS C:\Users\drdee\projects\vulcan> python -m src.data_generation.generate_dataset
+[1/6] Generating 3000 merchants and 15000 users...
+[2/6] Generating 180000 legitimate transactions (this includes real rolling-window velocity computation, may take a bit)...
+      -> generated 180000 legitimate transactions (10631 tagged as trap cases)
+[3/6] Generating 20000 fraud transactions across 5 fraud typologies with graded difficulty...
+      -> generated 20000 fraud transactions
+fraud_type           difficulty
+category_mismatch    easy          1591
+                     hard           774
+                     medium        1635
+geo_impossible       easy          1592
+                     hard           800
+                     medium        1608
+ring_collusion       easy          1619
+                     hard           780
+                     medium        1601
+stolen_card_testing  easy          1658
+                     hard           775
+                     medium        1567
+velocity_abuse       easy          1613
+                     hard           761
+                     medium        1626
+dtype: int64
+[4/6] Adding unstructured text fields...
+      -> saved full dataset: C:\Users\drdee\projects\vulcan\src\data_generation\..\..\data\raw\transactions_full.csv (200000 rows)
+[5/6] Splitting by ENTITY ID (user_id) — not by row — into train/val/test...
+      -> train: 140295 rows (9.94% fraud)
+      -> val:   30134 rows (10.19% fraud)
+      -> test:  29571 rows (10.10% fraud)
+      -> zero user_id overlap confirmed across all three splits
+[6/6] Writing generation summary...
+
+Done in 43.7s. Summary written to C:\Users\drdee\projects\vulcan\src\data_generation\..\..\data\raw\generation_summary.txt

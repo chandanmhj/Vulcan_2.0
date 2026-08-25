@@ -8,3 +8,4 @@ data/processed/*.parquet
 *.pt
 *.pth
 .ipynb_checkpoints/
+venv/
