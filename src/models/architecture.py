@@ -1,5 +1,3 @@
-
-Architecture · PY
 """
 Shared backbone, three heads:
   1. prediction_head  -> fraud probability (the core task)
