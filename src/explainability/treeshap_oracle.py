@@ -96,12 +96,17 @@ def main():
     sample_idx = np.random.default_rng(0).choice(len(X_val), size=sample_n, replace=False)
     X_sample = X_val.iloc[sample_idx].reset_index(drop=True)
 
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer.shap_values(X_sample)  # (sample_n, n_features)
+    # NOTE: shap.TreeExplainer has a known incompatibility with newer XGBoost
+    # JSON model dumps (base_score written as a bracketed string, which shap's
+    # parser rejects). Using XGBoost's own native SHAP computation instead --
+    # same exact TreeSHAP algorithm, no external-library parsing involved.
+    dmatrix = xgb.DMatrix(X_sample, enable_categorical=True)
+    contribs = model.get_booster().predict(dmatrix, pred_contribs=True)  # (n, n_features+1)
+    shap_values = contribs[:, :-1]
+    base_value = contribs[:, -1]
 
     # sanity check: efficiency axiom -- shap values + base value should
     # reconstruct the model's actual output (in log-odds space for XGBoost)
-    base_value = explainer.expected_value
     reconstructed = base_value + shap_values.sum(axis=1)
     raw_margin = model.predict(X_sample, output_margin=True)
     max_diff = np.max(np.abs(reconstructed - raw_margin))

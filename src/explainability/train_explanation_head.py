@@ -93,23 +93,47 @@ def finetune_as_surrogate(model, train_loader, device, epochs=2, lr=5e-5):
         print(f"  surrogate fine-tune epoch {epoch+1}/{epochs}  loss={total_loss/n:.4f}")
 
 
-def train_explanation_head(model, train_loader, device, epochs=5, lr=1e-4, n_coalitions=8):
+def train_explanation_head(model, train_loader, device, epochs=5, lr=1e-4, n_coalitions=8,
+                            unfreeze_last_n_layers=0):
     """Step 2: train the explanation head using a FastSHAP-style objective.
     For each transaction, sample several random coalitions, get the
     (mask-tolerant) model's prediction under each, and push the
     explanation head's output toward satisfying the same weighted
     least-squares characterization of Shapley values FastSHAP uses --
-    without ever needing precomputed ground-truth Shapley labels."""
+    without ever needing precomputed ground-truth Shapley labels.
+
+    unfreeze_last_n_layers: if >0, also lets the LAST N transformer encoder
+    layers adapt (small learning rate) alongside the explanation head. The
+    default (0, everything but the head frozen) can leave per-feature token
+    representations too undifferentiated for the head to extract real
+    per-feature signal from -- if fidelity stays weak/near-uniform after
+    more epochs, this is the next lever, not a full backbone unfreeze."""
     print("Step 2/3: training explanation head (FastSHAP-style objective, no ground-truth labels needed)...")
+    if unfreeze_last_n_layers > 0:
+        print(f"  also unfreezing last {unfreeze_last_n_layers} encoder layer(s) at reduced LR")
 
-    # freeze everything except the explanation head -- the backbone and
-    # prediction head are already trained; only the explanation head learns here
+    # freeze everything except the explanation head (and optionally the last
+    # N encoder layers) -- the backbone and prediction head are already
+    # trained; only these parts adapt further here
+    total_layers = len(model.encoder.layers)
+    unfreeze_layer_idx = set(range(total_layers - unfreeze_last_n_layers, total_layers)) \
+        if unfreeze_last_n_layers > 0 else set()
+
+    head_params, backbone_params = [], []
     for name, param in model.named_parameters():
-        param.requires_grad = "explanation_head" in name
+        if "explanation_head" in name:
+            param.requires_grad = True
+            head_params.append(param)
+        elif any(f"encoder.layers.{i}." in name for i in unfreeze_layer_idx):
+            param.requires_grad = True
+            backbone_params.append(param)
+        else:
+            param.requires_grad = False
 
-    optimizer = torch.optim.AdamW(
-        [p for p in model.parameters() if p.requires_grad], lr=lr
-    )
+    param_groups = [{"params": head_params, "lr": lr}]
+    if backbone_params:
+        param_groups.append({"params": backbone_params, "lr": lr * 0.1})  # smaller LR -- don't disturb it too fast
+    optimizer = torch.optim.AdamW(param_groups)
     rng_state = torch.Generator().manual_seed(1)
 
     model.train()
@@ -182,6 +206,10 @@ def main():
                          help="how many random coalitions sampled per batch for the "
                               "explanation-head objective -- more is more accurate but "
                               "roughly linearly slower")
+    parser.add_argument("--unfreeze_last_n_layers", type=int, default=0,
+                         help="also fine-tune the last N transformer encoder layers "
+                              "(reduced LR) alongside the explanation head -- try 0 first "
+                              "(cheaper), escalate to 1-2 if fidelity stays weak")
     parser.add_argument("--sample_n", type=int, default=None)
     args = parser.parse_args()
 
@@ -207,7 +235,8 @@ def main():
 
     finetune_as_surrogate(model, train_loader, device, epochs=args.surrogate_epochs)
     train_explanation_head(model, train_loader, device, epochs=args.explanation_epochs,
-                            n_coalitions=args.n_coalitions)
+                            n_coalitions=args.n_coalitions,
+                            unfreeze_last_n_layers=args.unfreeze_last_n_layers)
 
     out_path = os.path.join(CHECKPOINT_DIR, f"model_{args.config}_with_explainer.pt")
     torch.save({
