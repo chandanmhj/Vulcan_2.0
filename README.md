@@ -126,3 +126,21 @@ The most similar command is
 On branch master
 nothing to commit, working tree clean
 (venv) PS C:\Users\drdee\projects\vulcan> 
+
+
+
+Model Performance
+
+Vulcan was evaluated on a held-out validation set of 29,756 transactions, with the data split by user_id to prevent user overlap between training, validation, and test sets. The Small Transformer (206,469 parameters) achieved 99.64% precision, 94.59% recall, 97.05% F1 score, and 97.50% action accuracy. The Medium Transformer (1,202,693 parameters) improved to 99.82% precision, 95.50% recall, 97.62% F1 score, and 97.69% action accuracy. The Target Transformer (6,344,197 parameters) achieved the best overall fraud-detection performance, reaching 99.72% precision, 96.55% recall, 98.11% F1 score, and 97.40% action accuracy.
+
+The Target model produced 2,856 true positives, 8 false positives, 102 false negatives, and 26,790 true negatives, demonstrating a particularly strong balance between precision and fraud detection recall.
+
+Explainability Performance
+
+For explainability, an XGBoost model was trained as the TreeSHAP oracle, achieving 99.89% precision, 95.67% recall, 97.74% F1 score, and 99.90% ROC-AUC on the validation set. TreeSHAP values were computed for 5,000 validation transactions, with an efficiency-axiom maximum difference of only 0.000010.
+
+The learned Transformer explanation head achieved a mean Spearman rank correlation of 0.3689 with the TreeSHAP reference explanations, with a standard deviation of 0.1553. Its mean top-3 feature overlap was 0.1115, compared with the reported random-chance baseline of approximately 0.094 for 32 features. The global feature-importance rank correlation was -0.4331, indicating that while the explanation head learned some correspondence with the oracle at the transaction level, its global feature ranking did not closely match the TreeSHAP ranking.
+
+Dataset
+
+The dataset contains 200,000 transactions, consisting of 180,000 legitimate and 20,000 fraudulent transactions across five fraud typologies. The data was split by user_id, with 140,453 training transactions, 29,756 validation transactions, and 29,791 test transactions, and zero user_id overlap between the three splits.
