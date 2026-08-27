@@ -95,3 +95,34 @@ dtype: int64
 [6/6] Writing generation summary...
 
 Done in 43.7s. Summary written to C:\Users\drdee\projects\vulcan\src\data_generation\..\..\data\raw\generation_summary.txt
+
+Model config: target  |  parameters: 6,351,908
+Epoch 1/8  train_loss=0.1877  val_precision=0.987  val_recall=0.941  val_f1=0.963  val_action_acc=0.972  (3813.8s)
+Epoch 2/8  train_loss=0.1009  val_precision=0.977  val_recall=0.949  val_f1=0.963  val_action_acc=0.974  (5734.7s)
+Epoch 3/8  train_loss=0.0904  val_precision=0.994  val_recall=0.962  val_f1=0.977  val_action_acc=0.975  (9562.3s)
+Epoch 4/8  train_loss=0.0863  val_precision=0.993  val_recall=0.959  val_f1=0.976  val_action_acc=0.976  (3055.8s)
+Epoch 5/8  train_loss=0.0807  val_precision=0.998  val_recall=0.952  val_f1=0.974  val_action_acc=0.976  (2717.5s)
+Epoch 6/8  train_loss=0.0786  val_precision=0.997  val_recall=0.960  val_f1=0.978  val_action_acc=0.977  (2721.0s)
+Epoch 7/8  train_loss=0.0756  val_precision=0.999  val_recall=0.948  val_f1=0.973  val_action_acc=0.976  (42953.8s)
+Epoch 8/8  train_loss=0.0749  val_precision=0.998  val_recall=0.961  val_f1=0.980  val_action_acc=0.977  (10217.4s)
+
+Saved checkpoint: C:\Users\drdee\projects\vulcan\src\models\..\..\data\processed\checkpoints\model_target.pt
+
+Final validation metrics:
+  precision: 0.9982449982449982
+  recall: 0.9614604462474645
+  f1: 0.9795074909591871
+  action_accuracy: 0.9771810727248286
+  tp: 2844
+  fp: 5
+  fn: 114
+  tn: 26793
+(venv) PS C:\Users\drdee\projects\vulcan> git sttus
+git: 'sttus' is not a git command. See 'git --help'.
+
+The most similar command is
+        status
+(venv) PS C:\Users\drdee\projects\vulcan> git status  
+On branch master
+nothing to commit, working tree clean
+(venv) PS C:\Users\drdee\projects\vulcan> 
