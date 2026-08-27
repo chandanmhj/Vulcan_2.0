@@ -35,8 +35,17 @@ class FeatureTokenizer(nn.Module):
 
         self.cls_token = nn.Parameter(torch.randn(1, 1, hidden_dim) * 0.02)
 
-    def forward(self, numeric, categorical):
+        # dedicated "this feature was masked out" signal -- distinct from any
+        # real value. Without this, masking a numeric feature to 0 is
+        # indistinguishable from the feature genuinely being at its mean,
+        # which silently breaks the FastSHAP coalition objective (a masked
+        # feature should read as "absent," not "average").
+        self.missing_embedding = nn.Parameter(torch.randn(1, 1, hidden_dim) * 0.02)
+
+    def forward(self, numeric, categorical, keep_mask=None):
         # numeric: (B, n_numeric), categorical: (B, n_categorical)
+        # keep_mask: optional (B, n_numeric + n_categorical) bool, True = feature
+        # is present. If None, every feature is treated as present (normal use).
         batch_size = numeric.shape[0]
 
         numeric_tokens = torch.stack(
@@ -49,7 +58,14 @@ class FeatureTokenizer(nn.Module):
             dim=1,
         )  # (B, n_categorical, hidden_dim)
 
+        feature_tokens = torch.cat([numeric_tokens, categorical_tokens], dim=1)  # (B, F, D)
+
+        if keep_mask is not None:
+            missing = self.missing_embedding.expand(batch_size, feature_tokens.shape[1], -1)
+            keep = keep_mask.unsqueeze(-1).float()
+            feature_tokens = feature_tokens * keep + missing * (1 - keep)
+
         cls = self.cls_token.expand(batch_size, -1, -1)  # (B, 1, hidden_dim)
 
-        tokens = torch.cat([cls, numeric_tokens, categorical_tokens], dim=1)
+        tokens = torch.cat([cls, feature_tokens], dim=1)
         return tokens  # (B, 1 + n_numeric + n_categorical, hidden_dim)

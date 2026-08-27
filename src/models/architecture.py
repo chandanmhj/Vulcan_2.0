@@ -1,69 +1,71 @@
 """
-Shared backbone, three heads:
-  1. prediction_head  -> fraud probability (the core task)
-  2. explanation_head -> per-feature attribution vector (the audit trail;
-                          trained via the FastSHAP-style objective against
-                          the TreeSHAP oracle -- see src/explainability/,
-                          NOT yet wired into the loss in this file)
-  3. action_head      -> auto_clear / auto_flag / escalate (the triage
-                          decision itself, learned rather than hand-thresholded)
+Turns one transaction (a row of numeric + categorical features) into a
+sequence of tokens for the transformer -- one token per feature, plus a
+prepended CLS token whose final representation feeds all three heads.
 
-Three named model sizes, deliberately scaled to synthetic-dataset volume
-rather than copied from any guess about Vulcan's real parameter count --
-see the ablation runner in src/evaluation/ for the empirical justification.
+No positional encoding: this is a SET transformer (matching Vulcan's
+confirmed public description), not a sequence model. Feature order carries
+no meaning, so we deliberately don't add position information that would
+imply otherwise.
 """
 
 import torch
 import torch.nn as nn
 
-from .tokenizer import FeatureTokenizer
-from .feature_list import N_FEATURE_TOKENS, ACTION_LABELS
-
-MODEL_CONFIGS = {
-    "small": dict(hidden_dim=64, n_layers=4, n_heads=4, ff_dim=256, dropout=0.1),
-    "medium": dict(hidden_dim=128, n_layers=6, n_heads=8, ff_dim=512, dropout=0.15),
-    "target": dict(hidden_dim=256, n_layers=8, n_heads=16, ff_dim=1024, dropout=0.2),
-}
+from .feature_list import NUMERIC_FEATURES, CATEGORICAL_FEATURES
 
 
-class FraudTransformer(nn.Module):
-    def __init__(self, cat_vocab_sizes, config_name="small"):
+class FeatureTokenizer(nn.Module):
+    def __init__(self, hidden_dim, cat_vocab_sizes):
         super().__init__()
-        cfg = MODEL_CONFIGS[config_name]
-        self.config_name = config_name
-        self.hidden_dim = cfg["hidden_dim"]
+        self.hidden_dim = hidden_dim
 
-        self.tokenizer = FeatureTokenizer(cfg["hidden_dim"], cat_vocab_sizes)
+        # each numeric feature gets its OWN learned projection from scalar -> embedding.
+        # this is what lets the model learn "amount" and "geo_distance" differently,
+        # rather than treating all numeric features identically.
+        self.numeric_projections = nn.ModuleList([
+            nn.Linear(1, hidden_dim) for _ in NUMERIC_FEATURES
+        ])
 
-        encoder_layer = nn.TransformerEncoderLayer(
-            d_model=cfg["hidden_dim"],
-            nhead=cfg["n_heads"],
-            dim_feedforward=cfg["ff_dim"],
-            dropout=cfg["dropout"],
-            batch_first=True,
-            activation="gelu",
-        )
-        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=cfg["n_layers"])
+        # each categorical feature gets its own embedding table, sized to its
+        # own vocabulary (index 0 reserved for unknown/unseen values)
+        self.categorical_embeddings = nn.ModuleList([
+            nn.Embedding(cat_vocab_sizes[col], hidden_dim) for col in CATEGORICAL_FEATURES
+        ])
 
-        self.prediction_head = nn.Linear(cfg["hidden_dim"], 1)
-        self.explanation_head = nn.Linear(cfg["hidden_dim"], N_FEATURE_TOKENS)
-        self.action_head = nn.Linear(cfg["hidden_dim"], len(ACTION_LABELS))
+        self.cls_token = nn.Parameter(torch.randn(1, 1, hidden_dim) * 0.02)
 
-    def forward(self, numeric, categorical):
-        tokens = self.tokenizer(numeric, categorical)      # (B, 1+F, D)
-        encoded = self.encoder(tokens)                      # (B, 1+F, D)
-        cls_repr = encoded[:, 0, :]                          # (B, D)  -- CLS token only
+        # dedicated "this feature was masked out" signal -- distinct from any
+        # real value. Without this, masking a numeric feature to 0 is
+        # indistinguishable from the feature genuinely being at its mean,
+        # which silently breaks the FastSHAP coalition objective (a masked
+        # feature should read as "absent," not "average").
+        self.missing_embedding = nn.Parameter(torch.randn(1, 1, hidden_dim) * 0.02)
 
-        fraud_logit = self.prediction_head(cls_repr).squeeze(-1)   # (B,)
-        attribution = self.explanation_head(cls_repr)               # (B, F)
-        action_logits = self.action_head(cls_repr)                  # (B, 3)
+    def forward(self, numeric, categorical, keep_mask=None):
+        # numeric: (B, n_numeric), categorical: (B, n_categorical)
+        # keep_mask: optional (B, n_numeric + n_categorical) bool, True = feature
+        # is present. If None, every feature is treated as present (normal use).
+        batch_size = numeric.shape[0]
 
-        return {
-            "fraud_logit": fraud_logit,
-            "attribution": attribution,
-            "action_logits": action_logits,
-            "cls_repr": cls_repr,
-        }
+        numeric_tokens = torch.stack(
+            [proj(numeric[:, i:i + 1]) for i, proj in enumerate(self.numeric_projections)],
+            dim=1,
+        )  # (B, n_numeric, hidden_dim)
 
-    def count_parameters(self):
-        return sum(p.numel() for p in self.parameters() if p.requires_grad)
+        categorical_tokens = torch.stack(
+            [emb(categorical[:, i]) for i, emb in enumerate(self.categorical_embeddings)],
+            dim=1,
+        )  # (B, n_categorical, hidden_dim)
+
+        feature_tokens = torch.cat([numeric_tokens, categorical_tokens], dim=1)  # (B, F, D)
+
+        if keep_mask is not None:
+            missing = self.missing_embedding.expand(batch_size, feature_tokens.shape[1], -1)
+            keep = keep_mask.unsqueeze(-1).float()
+            feature_tokens = feature_tokens * keep + missing * (1 - keep)
+
+        cls = self.cls_token.expand(batch_size, -1, -1)  # (B, 1, hidden_dim)
+
+        tokens = torch.cat([cls, feature_tokens], dim=1)
+        return tokens  # (B, 1 + n_numeric + n_categorical, hidden_dim)
