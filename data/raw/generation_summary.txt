@@ -3,33 +3,33 @@ SYNTHETIC DATASET GENERATION SUMMARY
 Merchants generated:        3000
 Users generated:            15000
 Legitimate transactions:    180000
-  of which trap cases:      10631
+  of which trap cases:      10493
 Fraud transactions:         20000
 Total transactions:         200000
 Overall fraud rate:         10.00%
 
 Fraud breakdown by type and difficulty:
 fraud_type           difficulty
-category_mismatch    easy          1591
-                     hard           774
-                     medium        1635
-geo_impossible       easy          1592
-                     hard           800
-                     medium        1608
-ring_collusion       easy          1619
-                     hard           780
-                     medium        1601
-stolen_card_testing  easy          1658
-                     hard           775
-                     medium        1567
+category_mismatch    easy          1560
+                     hard           831
+                     medium        1609
+geo_impossible       easy          1607
+                     hard           803
+                     medium        1590
+ring_collusion       easy          1595
+                     hard           789
+                     medium        1616
+stolen_card_testing  easy          1571
+                     hard           797
+                     medium        1632
 velocity_abuse       easy          1613
                      hard           761
                      medium        1626
 dtype: int64
 
 Split sizes (by entity/user_id, zero overlap):
-  train: 140295 rows, 10475 users
-  val:   30134 rows, 2245 users
-  test:  29571 rows, 2245 users
+  train: 140453 rows, 10463 users
+  val:   29756 rows, 2242 users
+  test:  29791 rows, 2243 users
 
-Generation time: 43.7s
+Generation time: 45.9s

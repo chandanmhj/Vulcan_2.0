@@ -93,7 +93,66 @@ def generate_legitimate_transactions(merchants_df, users_df, n_target, seed=100)
             txn_counter += 1
 
     df = pd.DataFrame(rows)
+    df = _inject_ambiguous_noise_raw(df, rng, frac=0.03)
     df = _add_derived_features(df, merchants_df, users_df)
+    df = _inject_velocity_noise(df, rng, frac=0.03)
+    return df
+
+
+def _inject_ambiguous_noise_raw(df, rng, frac=0.03):
+    """Deliberately makes a small fraction of LEGITIMATE transactions look
+    partially fraud-like -- genuine benign device sharing, a real small
+    trial purchase at a new merchant, real business travel, a real premium
+    purchase. Applied BEFORE derived-feature computation so zscore,
+    percentile, and trap-case labels stay consistent with these values.
+
+    Without this, "hard" fraud cases have no real ambiguity to be hard
+    against -- they're just a smaller version of an already-trivial gap.
+    This is what creates genuine, defensible classification difficulty.
+    """
+    n = len(df)
+
+    # benign device/network sharing (e.g. shared family/office device)
+    idx = rng.choice(n, size=int(n * frac), replace=False)
+    df.loc[idx, "shared_device_count_network"] = rng.integers(1, 4, size=len(idx))
+    df.loc[idx, "shared_ip_count_network"] = rng.integers(1, 3, size=len(idx))
+    df.loc[idx, "ring_cluster_score"] = rng.uniform(0.1, 0.35, size=len(idx))
+
+    # genuine business travel -- large distance from home, still legit.
+    # geo_mismatch_flag now sometimes fires here too (a real traveler's
+    # transaction can legitimately look geo-anomalous) -- without this, the
+    # flag stays a perfect fraud tell even after the fraud side was made
+    # probabilistic, since it would still never be True for any legit row.
+    idx = rng.choice(n, size=int(n * frac), replace=False)
+    df.loc[idx, "geo_distance_from_home_km"] = rng.uniform(50, 400, size=len(idx))
+    flag_fires = rng.random(len(idx)) < 0.3
+    df.loc[idx, "geo_mismatch_flag"] = flag_fires
+    df.loc[idx, "ip_country_mismatch_flag"] = rng.random(len(idx)) < 0.08
+
+    # genuine small trial purchase at a new merchant
+    idx = rng.choice(n, size=int(n * frac), replace=False)
+    df.loc[idx, "is_first_time_pair"] = True
+    df.loc[idx, "amount"] = df.loc[idx, "amount"] * rng.uniform(0.02, 0.15, size=len(idx))
+    df.loc[idx, "device_change_flag"] = rng.random(len(idx)) < 0.3
+
+    # genuine premium/one-off purchase, moderately above this merchant's norm
+    idx = rng.choice(n, size=int(n * frac), replace=False)
+    bump = rng.uniform(0.3, 0.7, size=len(idx))
+    df.loc[idx, "amount"] = df.loc[idx, "amount"] * np.exp(bump)
+    df.loc[idx, "category_mismatch_flag"] = rng.random(len(idx)) < 0.3
+
+    return df
+
+
+def _inject_velocity_noise(df, rng, frac=0.03):
+    """Adds a genuine (non-fraud) velocity bump to a small fraction of rows
+    -- e.g. a real shopping spree or event day. Safe to apply AFTER derived
+    features since these count columns don't feed into zscore/trap-case
+    logic."""
+    n = len(df)
+    idx = rng.choice(n, size=int(n * frac), replace=False)
+    df.loc[idx, "user_txn_count_1h"] = df.loc[idx, "user_txn_count_1h"] + rng.integers(1, 3, size=len(idx))
+    df.loc[idx, "user_txn_count_24h"] = df.loc[idx, "user_txn_count_24h"] + rng.integers(2, 6, size=len(idx))
     return df
 
 

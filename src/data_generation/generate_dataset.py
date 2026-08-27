@@ -79,7 +79,7 @@ def main():
 
     print(f"[3/6] Generating {N_FRAUD_TXNS} fraud transactions across "
           f"{5} fraud typologies with graded difficulty...")
-    fraud_df = generate_fraud_transactions(merchants_df, users_df, N_FRAUD_TXNS)
+    fraud_df = generate_fraud_transactions(merchants_df, users_df, legit_df, N_FRAUD_TXNS)
     print(f"      -> generated {len(fraud_df)} fraud transactions")
     print(fraud_df.groupby(["fraud_type", "difficulty"]).size())
 
