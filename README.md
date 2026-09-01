@@ -144,3 +144,118 @@ The learned Transformer explanation head achieved a mean Spearman rank correlati
 Dataset
 
 The dataset contains 200,000 transactions, consisting of 180,000 legitimate and 20,000 fraudulent transactions across five fraud typologies. The data was split by user_id, with 140,453 training transactions, 29,756 validation transactions, and 29,791 test transactions, and zero user_id overlap between the three splits.
+
+
+Running inference on 29791 test transactions...
+
+============================================================
+COST ASSUMPTIONS (stated explicitly -- adjust and rerun if you disagree)
+============================================================
+  Missed fraud (false negative): full transaction amount lost
+  Wrongly blocked legit transaction: ₹500 flat + 2% of transaction amount
+  Escalated to human review: ₹75 flat, regardless of outcome
+
+============================================================
+RESULTS on test set (29791 transactions, 3078 real fraud cases)
+============================================================
+
+Total cost -- naive (amount-threshold) baseline: ₹51,940,314
+Total cost -- trained system:                    ₹12,967,248
+Cost reduction:                                   ₹38,973,066 (75.0%)
+
+--- Breakdown: trap cases specifically (the actual product value) ---
+  n=1583 legitimate-but-large transactions (e.g. the 'regular car dealer' case)
+  Naive baseline wrongly flags: 56.9%
+  Trained system wrongly flags:  0.0%
+  Naive baseline cost on trap cases alone: ₹6,628,949
+  Trained system cost on trap cases alone: ₹0
+
+--- System action distribution ---
+system_action
+auto_clear    26903
+escalate       1919
+auto_flag       969
+Name: count, dtype: int64
+
+--- Cost by fraud difficulty (system, fraud rows only) ---
+                     sum         mean  count
+difficulty                                  
+easy        5.287984e+06  4384.729783   1206
+hard        5.552816e+06  8956.154319    620
+medium      2.126223e+06  1698.261025   1252
+Loading datasets and trained model...
+Running inference on 29791 test transactions...
+
+============================================================
+COST ASSUMPTIONS (stated explicitly -- adjust and rerun if you disagree)
+============================================================
+  Missed fraud (false negative): full transaction amount lost
+  Wrongly blocked legit transaction: ₹500 flat + 2% of transaction amount
+  Escalated to human review: ₹75 flat, regardless of outcome
+
+============================================================
+RESULTS on test set (29791 transactions, 3078 real fraud cases)
+============================================================
+
+Total cost -- naive (amount-threshold) baseline: ₹51,940,314
+Total cost -- trained system:                    ₹5,544,595
+Cost reduction:                                   ₹46,395,718 (89.3%)
+
+--- Breakdown: trap cases specifically (the actual product value) ---
+  n=1583 legitimate-but-large transactions (e.g. the 'regular car dealer' case)
+  Naive baseline wrongly flags: 56.9%
+  Trained system wrongly flags:  0.0%
+  Naive baseline cost on trap cases alone: ₹6,628,949
+  Trained system cost on trap cases alone: ₹0
+
+--- System action distribution ---
+system_action
+auto_clear    26838
+escalate       1862
+auto_flag      1091
+Name: count, dtype: int64
+
+--- Cost by fraud difficulty (system, fraud rows only) ---
+                     sum         mean  count
+difficulty                                  
+easy        2.516178e+06  2086.383071   1206
+hard        2.330484e+06  3758.845934    620
+medium      6.969258e+05   556.649975   1252
+Loading datasets and trained model...
+Running inference on 29791 test transactions...
+
+============================================================
+COST ASSUMPTIONS (stated explicitly -- adjust and rerun if you disagree)
+============================================================
+  Missed fraud (false negative): full transaction amount lost
+  Wrongly blocked legit transaction: ₹500 flat + 2% of transaction amount
+  Escalated to human review: ₹75 flat, regardless of outcome
+
+============================================================
+RESULTS on test set (29791 transactions, 3078 real fraud cases)
+============================================================
+
+Total cost -- naive (amount-threshold) baseline: ₹51,940,314
+Total cost -- trained system:                    ₹4,362,414
+Cost reduction:                                   ₹47,577,899 (91.6%)
+
+--- Breakdown: trap cases specifically (the actual product value) ---
+  n=1583 legitimate-but-large transactions (e.g. the 'regular car dealer' case)
+  Naive baseline wrongly flags: 56.9%
+  Trained system wrongly flags:  0.0%
+  Naive baseline cost on trap cases alone: ₹6,628,949
+  Trained system cost on trap cases alone: ₹0
+
+--- System action distribution ---
+system_action
+auto_clear    26850
+escalate       1604
+auto_flag      1337
+Name: count, dtype: int64
+
+--- Cost by fraud difficulty (system, fraud rows only) ---
+                     sum         mean  count
+difficulty                                  
+easy        1.992392e+06  1652.066374   1206
+hard        1.093856e+06  1764.284148    620
+medium      1.276091e+06  1019.242041   1252
