@@ -36,6 +36,14 @@ def _load_bands():
         return json.load(f)
 
 
+def _json_safe(value, is_numeric):
+    """Converts a pandas/numpy scalar into a plain Python type FastAPI/JSON
+    can serialize -- numpy.bool_, numpy.int64, etc. all fail silently
+    inside nested dicts otherwise (they don't raise until the response is
+    actually being serialized, which is a confusing place to debug this)."""
+    if is_numeric:
+        return float(value)
+    return str(value)  # covers numpy.bool_, numpy.str_, plain strings alike
 def _band_value(feature_name, value, bands):
     """Converts a raw numeric value into one of 5 qualitative tiers, using
     real training-data percentiles for that specific feature -- never the
@@ -100,7 +108,7 @@ def build_evidence_package(attribution, raw_values, audience, top_k=6, bands=Non
             "contribution_direction": direction,
         }
         if audience == "evaluator":
-            item["raw_value"] = raw_values.get(name)
+            item["raw_value"] = _json_safe(raw_values.get(name), name in NUMERIC_FEATURES)
             item["attribution_value"] = attr_value
             item["sensitivity"] = tag
         else:  # user

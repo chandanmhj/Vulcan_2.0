@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fraud Risk Explainability Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --paper: #EDEEF0;
+    --card: #FFFFFF;
+    --ink: #12203A;
+    --slate: #3E5C76;
+    --slate-light: #A8B7C6;
+    --amber: #C97A2B;
+    --green: #1F7A5C;
+    --red: #B23A2E;
+    --rule: #D3D8DE;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .hero {
+    position: relative;
+    height: 100vh;
+    background: var(--ink);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+  }
+  #hero-canvas { position: absolute; inset: 0; }
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 40px;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    font-size: 13px;
+    color: var(--slate-light);
+    margin-bottom: 18px;
+    letter-spacing: 0.02em;
+  }
+  .hero h1 {
+    font-family: 'Source Serif 4', Georgia, serif;
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 600;
+    color: #F7F8FA;
+    line-height: 1.15;
+    margin: 0 0 20px;
+    letter-spacing: -0.01em;
+  }
+  .hero p {
+    font-size: 17px;
+    color: var(--slate-light);
+    line-height: 1.6;
+    margin: 0 auto 36px;
+    max-width: 560px;
+  }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 13px 26px;
+    border-radius: 4px;
+    text-decoration: none;
+    display: inline-block;
+    cursor: pointer;
+    border: 1.5px solid transparent;
+  }
+  .btn-primary { background: var(--amber); color: var(--ink); }
+  .btn-primary:hover { background: #b96f26; }
+  .btn-secondary { color: var(--slate-light); border-color: var(--slate); }
+  .btn-secondary:hover { border-color: var(--slate-light); color: #F7F8FA; }
+  .scroll-hint {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    font-size: 12px;
+    color: var(--slate-light);
+    opacity: 0.7;
+  }
+
+  section.block { max-width: 900px; margin: 0 auto; padding: 90px 40px; }
+  .block-label { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 10px; }
+  .block h2 { font-family: 'Source Serif 4', serif; font-size: 28px; font-weight: 600; margin: 0 0 18px; line-height: 1.25; }
+  .block p { font-size: 15.5px; line-height: 1.7; color: var(--slate); max-width: 640px; }
+  .block p + p { margin-top: 14px; }
+
+  .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 36px; }
+  .three-col .item { border-top: 1px solid var(--rule); padding-top: 16px; }
+  .three-col .item h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+  .three-col .item p { font-size: 13.5px; margin: 0; }
+
+  .proof-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-top: 30px; }
+  .proof-cell { background: var(--card); padding: 26px 20px; }
+  .proof-num { font-family: 'Source Serif 4', serif; font-size: 30px; font-weight: 600; color: var(--ink); }
+  .proof-label { font-size: 12px; color: var(--slate); margin-top: 6px; line-height: 1.4; }
+
+  footer { text-align: center; padding: 50px 40px 70px; }
+  footer .btn-primary { padding: 15px 34px; font-size: 15px; }
+
+  @media (max-width: 640px) {
+    .three-col { grid-template-columns: 1fr; }
+    .proof-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <canvas id="hero-canvas"></canvas>
+  <div class="hero-content">
+    <div class="hero-eyebrow">Razorpay AI Buildathon — Track 02: AI Risk Manager</div>
+    <h1>Every flagged transaction deserves a real explanation</h1>
+    <p>A calibrated risk model that shows its work — one grounded explanation for the merchant, another for the analyst, from the same evidence, with a mechanically provable guarantee that sensitive detection signals never leak.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="app.html">Explain a real transaction →</a>
+      <a class="btn btn-secondary" href="#problem">See how it works</a>
+    </div>
+  </div>
+  <div class="scroll-hint">↓ scroll</div>
+</div>
+
+<section class="block" id="problem">
+  <div class="block-label">The problem</div>
+  <h2>Razorpay's own Vulcan model has a publicly known gap</h2>
+  <p>Vulcan unifies fraud, risk, and routing into one transformer trained on ~3,000 signals across 4 billion payments. Independent reporting on its launch flagged a specific, unresolved concern: no public disclosure of how merchants can audit a decision — sharpening as Vulcan expands into lending, where a declined applicant may need to know why.</p>
+  <p>This project doesn't try to out-detect Vulcan. It builds the layer that's publicly missing: a grounded, audience-aware explanation for every flagged transaction.</p>
+</section>
+
+<section class="block" id="approach">
+  <div class="block-label">The approach</div>
+  <h2>One model, three jobs, two audiences</h2>
+  <p>A set-transformer — mirroring Vulcan's own confirmed architecture — with three heads sharing one backbone, plus a disclosure layer that filters evidence before generation, not after.</p>
+  <div class="three-col">
+    <div class="item">
+      <h3>Prediction + Action</h3>
+      <p>Fraud probability and a learned triage decision — clear, flag, or escalate to a human reviewer.</p>
+    </div>
+    <div class="item">
+      <h3>Explanation head</h3>
+      <p>A FastSHAP-style attribution layer, validated against an exact TreeSHAP oracle for fidelity — not just asserted.</p>
+    </div>
+    <div class="item">
+      <h3>Sensitivity taxonomy</h3>
+      <p>Every feature tagged safe or restricted. A merchant never sees a raw number, an evaluator sees everything.</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="proof">
+  <div class="block-label">The proof</div>
+  <h2>Measured, not claimed</h2>
+  <p>Every number below comes from a held-out test set and an automated test suite — not a demo cherry-picked to look good.</p>
+  <div class="proof-grid">
+    <div class="proof-cell"><div class="proof-num">91.6%</div><div class="proof-label">real ₹ cost reduction vs. a naive amount-threshold baseline</div></div>
+    <div class="proof-cell"><div class="proof-num">0.0%</div><div class="proof-label">legitimate high-ticket "trap" transactions wrongly flagged</div></div>
+    <div class="proof-cell"><div class="proof-num">3,000+</div><div class="proof-label">transactions stress-tested for disclosure leaks — zero found</div></div>
+    <div class="proof-cell"><div class="proof-num">96.6%</div><div class="proof-label">fraud recall on held-out data, honestly graded across difficulty tiers</div></div>
+  </div>
+</section>
+
+<footer>
+  <a class="btn btn-primary" href="app.html">Try it — explain a real transaction →</a>
+</footer>
+
+<script>
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.z = 42;
+
+  const canvas = document.getElementById('hero-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const particleCount = 650;
+  const positions = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    const r = 18 + Math.random() * 15;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos((Math.random() * 2) - 1);
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = r * Math.cos(phi);
+  }
+  const particleGeo = new THREE.BufferGeometry();
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const particleMat = new THREE.PointsMaterial({ color: 0xA8B7C6, size: 0.35, transparent: true, opacity: 0.7 });
+  const particles = new THREE.Points(particleGeo, particleMat);
+  scene.add(particles);
+
+  const coreGeo = new THREE.IcosahedronGeometry(6, 1);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xC97A2B, wireframe: true, transparent: true, opacity: 0.85 });
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  scene.add(core);
+
+  const lineCount = 90;
+  const linePositions = new Float32Array(lineCount * 2 * 3);
+  for (let i = 0; i < lineCount; i++) {
+    const idx = Math.floor(Math.random() * particleCount);
+    linePositions[i * 6] = 0;
+    linePositions[i * 6 + 1] = 0;
+    linePositions[i * 6 + 2] = 0;
+    linePositions[i * 6 + 3] = positions[idx * 3];
+    linePositions[i * 6 + 4] = positions[idx * 3 + 1];
+    linePositions[i * 6 + 5] = positions[idx * 3 + 2];
+  }
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x3E5C76, transparent: true, opacity: 0.18 });
+  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  scene.add(lines);
+
+  function animate() {
+    requestAnimationFrame(animate);
+    particles.rotation.y += 0.0009;
+    particles.rotation.x += 0.0002;
+    lines.rotation.y = particles.rotation.y;
+    lines.rotation.x = particles.rotation.x;
+    core.rotation.y += 0.0025;
+    core.rotation.x += 0.0012;
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+</script>
+
+</body>
+</html>

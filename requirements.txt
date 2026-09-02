@@ -10,11 +10,15 @@ shap
 
 # Explainability / evaluation
 scikit-learn
+scipy
 matplotlib
 
 # LLM layer
 groq
 python-dotenv
+
+# Testing
+pytest
 
 # API (optional, for demo)
 fastapi
