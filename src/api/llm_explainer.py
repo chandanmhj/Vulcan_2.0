@@ -56,8 +56,9 @@ AUDIENCE_INSTRUCTIONS = {
 
 
 def _render_evidence_text(evidence_package, audience):
+    items = evidence_package["items"] if isinstance(evidence_package, dict) else evidence_package
     lines = []
-    for item in evidence_package:
+    for item in items:
         direction = item["contribution_direction"]
         if audience == "user":
             detail = item.get("band") or item.get("value", "n/a")
@@ -88,13 +89,16 @@ def generate_explanation(evidence_package, audience, decision_label, client=None
         client = Groq(api_key=api_key)
 
     evidence_text = _render_evidence_text(evidence_package, audience)
+    signal_note = evidence_package.get("signal_note") if isinstance(evidence_package, dict) else None
     system_prompt = SYSTEM_PROMPT.format(audience_instruction=AUDIENCE_INSTRUCTIONS[audience])
+
+    note_block = f"\n{signal_note}\n" if signal_note else ""
 
     user_prompt = f"""System decision: {decision_label}
 
 Evidence (the ONLY facts you may reference):
 {evidence_text}
-
+{note_block}
 Write the explanation now."""
 
     response = client.chat.completions.create(
@@ -104,9 +108,28 @@ Write the explanation now."""
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.3,  # low but not zero -- some phrasing variety is fine, factual drift is not
-        max_tokens=300,
+        max_tokens=450 if audience == "user" else 800,  # gpt-oss models spend part of this budget
+                                                           # on internal reasoning tokens (see reasoning_effort
+                                                           # below) before writing the visible answer, so this
+                                                           # needs real headroom beyond just the answer's own length
+        reasoning_effort="low",  # gpt-oss-20b/120b default to "medium" reasoning effort, and those reasoning
+                                   # tokens count against max_tokens -- at medium effort with a tight budget,
+                                   # the model can burn the ENTIRE budget on reasoning and emit zero visible
+                                   # content (finish_reason="length", empty message). "low" leaves enough
+                                   # room for both reasoning and an actual answer.
     )
-    return response.choices[0].message.content
+    content = response.choices[0].message.content
+    if not content or not content.strip():
+        # an empty SUCCESSFUL response is not a success -- silently returning
+        # "" renders as invisible blank space in the UI, indistinguishable
+        # from "the page is broken" with no error to debug from. Treat it
+        # as a failure explicitly so the caller's error handling catches it.
+        raise RuntimeError(
+            f"LLM returned an empty response for audience={audience}, "
+            f"decision={decision_label} (finish_reason="
+            f"{response.choices[0].finish_reason if response.choices else '?'})"
+        )
+    return content
 
 
 if __name__ == "__main__":

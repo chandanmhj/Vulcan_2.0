@@ -26,6 +26,7 @@ from src.models.architecture import FraudTransformer
 from src.models.feature_list import NUMERIC_FEATURES, CATEGORICAL_FEATURES, ACTION_LABELS
 from src.api.evidence_builder import build_evidence_package
 from src.api.llm_explainer import generate_explanation
+from src.api.sensitivity_taxonomy import DISPLAY_LABELS
 
 PROCESSED_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data", "processed")
 CHECKPOINT_DIR = os.path.join(PROCESSED_DIR, "checkpoints")
@@ -36,6 +37,32 @@ app.add_middleware(
 )
 
 _state = {}
+
+# feature groupings for the input-record display, matching data/schemas/feature_schema.md
+FEATURE_GROUPS = {
+    "Transaction": ["amount", "hour_of_day", "day_of_week", "merchant_category",
+                     "payment_method", "currency", "is_first_time_pair"],
+    "Recent activity": ["user_txn_count_1h", "user_txn_count_24h", "user_txn_count_7d",
+                          "user_txn_sum_24h", "user_txn_sum_7d", "user_distinct_merchants_24h"],
+    "Merchant/user baseline": ["amount_vs_merchant_percentile", "merchant_tenure_days",
+                                 "user_tenure_days", "category_mismatch_flag"],
+    "Network & device": ["device_change_flag", "geo_mismatch_flag",
+                           "ip_country_mismatch_flag", "network_asn_risk_tier"],
+}
+# anything not explicitly grouped above (the restricted, evaluator-only signals)
+_grouped_features = {f for group in FEATURE_GROUPS.values() for f in group}
+FEATURE_GROUPS["Internal risk signals (restricted)"] = [
+    f for f in (NUMERIC_FEATURES + CATEGORICAL_FEATURES) if f not in _grouped_features
+]
+
+
+def _json_safe_value(value, feature_name):
+    """Same fix as evidence_builder.py's _json_safe -- numpy.bool_/int64/etc.
+    fail FastAPI's JSON serialization silently until the response is built,
+    which is a confusing place to debug. Cast explicitly by feature type."""
+    if feature_name in NUMERIC_FEATURES:
+        return round(float(value), 2)
+    return str(value)
 
 
 @app.on_event("startup")
@@ -108,15 +135,28 @@ def explain_transaction(transaction_id: str):
     decision = ACTION_LABELS[action_idx]
     raw_values = {f: row[f] for f in NUMERIC_FEATURES + CATEGORICAL_FEATURES}
 
+    input_record = {
+        group_name: [
+            {"feature": f, "label": DISPLAY_LABELS.get(f, f), "value": _json_safe_value(raw_values[f], f)}
+            for f in features
+        ]
+        for group_name, features in FEATURE_GROUPS.items()
+    }
+
     user_evidence = build_evidence_package(attribution, raw_values, audience="user")
     evaluator_evidence = build_evidence_package(attribution, raw_values, audience="evaluator")
 
     try:
         user_explanation = generate_explanation(user_evidence, "user", decision)
+    except Exception as e:
+        print(f"[server] user explanation failed for {transaction_id}: {e}")
+        user_explanation = f"[Explanation unavailable: {e}]"
+
+    try:
         evaluator_explanation = generate_explanation(evaluator_evidence, "evaluator", decision)
     except Exception as e:
-        user_explanation = f"[LLM call failed: {e}]"
-        evaluator_explanation = f"[LLM call failed: {e}]"
+        print(f"[server] evaluator explanation failed for {transaction_id}: {e}")
+        evaluator_explanation = f"[Explanation unavailable: {e}]"
 
     return {
         "transaction_id": transaction_id,
@@ -128,6 +168,7 @@ def explain_transaction(transaction_id: str):
         "decision": decision,
         "ground_truth_is_fraud": bool(row["is_fraud"]),
         "is_trap_case": bool(row["is_trap_case"]),
+        "input_record": input_record,
         "user_evidence": user_evidence,
         "evaluator_evidence": evaluator_evidence,
         "user_explanation": user_explanation,

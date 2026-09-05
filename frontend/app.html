@@ -6,6 +6,7 @@
 <title>Fraud Risk Explainability Engine</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   :root {
     --paper: #EDEEF0;
@@ -47,17 +48,11 @@
     letter-spacing: -0.01em;
   }
 
-  .subhead {
-    font-size: 13px;
-    color: var(--slate);
-    margin-top: 2px;
-  }
+  .subhead { font-size: 13px; color: var(--slate); margin-top: 2px; }
+  .subhead a { color: var(--slate); text-decoration: none; transition: color 0.15s ease; }
+  .subhead a:hover { color: var(--ink); }
 
-  .picker {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
+  .picker { display: flex; gap: 8px; align-items: center; }
 
   select, button {
     font-family: 'IBM Plex Sans', sans-serif;
@@ -67,7 +62,9 @@
     border: 1px solid var(--rule);
     background: var(--card);
     color: var(--ink);
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
   }
+  select:hover { border-color: var(--slate); }
 
   button {
     background: var(--ink);
@@ -76,14 +73,43 @@
     cursor: pointer;
     font-weight: 500;
   }
-  button:hover { background: var(--slate); }
-  button:disabled { background: var(--slate-light); cursor: wait; }
+  button:hover { background: var(--amber); color: var(--ink); transform: translateY(-1px); }
+  button:disabled { background: var(--slate-light); cursor: wait; transform: none; }
 
-  main {
+  /* ---- Embedded 3D flow panel ---- */
+  .flow-panel-wrap {
     max-width: 1080px;
-    margin: 0 auto;
-    padding: 32px 40px 80px;
+    margin: 24px auto 0;
+    padding: 0 40px;
   }
+  .flow-panel {
+    position: relative;
+    height: 340px;
+    background: var(--ink);
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: default;
+  }
+  #flow-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .flow-stage-label {
+    position: absolute; z-index: 2; font-size: 10px; font-weight: 600;
+    color: var(--slate-light); text-transform: uppercase; letter-spacing: 0.03em;
+    cursor: pointer; text-align: center; transform: translate(-50%, -50%);
+    transition: color 0.2s ease, transform 0.15s ease;
+  }
+  .flow-stage-label:hover { color: #fff; transform: translate(-50%, -50%) scale(1.12); }
+  .flow-status {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: var(--slate-light); z-index: 3; text-align: center;
+    background: rgba(18,32,58,0.7); padding: 7px 16px; border-radius: 4px;
+    white-space: nowrap; transition: color 0.2s ease;
+  }
+  .flow-status.clear { color: var(--green); }
+  .flow-status.escalate { color: var(--amber); }
+  .flow-status.flag { color: var(--red); }
+  .flow-status.stage-info { color: #F7F8FA; border: 1px solid #3E5C76; }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 40px 80px; }
 
   .case-header {
     background: var(--card);
@@ -98,16 +124,8 @@
     margin-bottom: 4px;
   }
 
-  .case-meta .txn-id {
-    font-family: 'Source Serif 4', serif;
-    font-size: 19px;
-    font-weight: 600;
-  }
-  .case-meta .txn-detail {
-    font-size: 13px;
-    color: var(--slate);
-    margin-top: 4px;
-  }
+  .case-meta .txn-id { font-family: 'Source Serif 4', serif; font-size: 19px; font-weight: 600; }
+  .case-meta .txn-detail { font-size: 13px; color: var(--slate); margin-top: 4px; }
 
   .stamp {
     font-family: 'Source Serif 4', serif;
@@ -118,7 +136,9 @@
     border: 2.5px solid currentColor;
     border-radius: 3px;
     transform: rotate(-2deg);
+    transition: transform 0.2s ease;
   }
+  .stamp:hover { transform: rotate(-2deg) scale(1.06); }
   .stamp.clear { color: var(--green); }
   .stamp.escalate { color: var(--amber); }
   .stamp.flag { color: var(--red); }
@@ -131,24 +151,9 @@
     border-radius: 0 0 4px 4px;
     margin-bottom: 32px;
   }
-  .prob-label {
-    font-size: 12px;
-    color: var(--slate);
-    margin-bottom: 6px;
-    display: flex;
-    justify-content: space-between;
-  }
-  .prob-track {
-    height: 6px;
-    background: var(--paper);
-    border-radius: 3px;
-    overflow: hidden;
-  }
-  .prob-fill {
-    height: 100%;
-    background: var(--ink);
-    transition: width 0.4s ease;
-  }
+  .prob-label { font-size: 12px; color: var(--slate); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .prob-track { height: 6px; background: var(--paper); border-radius: 3px; overflow: hidden; }
+  .prob-fill { height: 100%; background: var(--ink); transition: width 0.4s ease; }
 
   .split {
     display: grid;
@@ -160,55 +165,94 @@
     background: var(--card);
   }
 
-  .col {
-    padding: 26px 30px;
-  }
+  .col { padding: 26px 30px; transition: background 0.2s ease; }
   .col.merchant { border-right: 1px solid var(--rule); }
+  .col:hover { background: #FBFBFC; }
 
-  .col-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--slate);
-    margin-bottom: 4px;
-  }
-  .col-sub {
-    font-size: 12px;
-    color: var(--slate-light);
-    margin-bottom: 18px;
-  }
+  .col-label { font-size: 12px; font-weight: 600; color: var(--slate); margin-bottom: 4px; }
+  .col-sub { font-size: 12px; color: var(--slate-light); margin-bottom: 18px; }
 
-  .explanation-text {
-    font-size: 15px;
-    line-height: 1.55;
-    margin-bottom: 22px;
-  }
+  .explanation-text { font-size: 15px; line-height: 1.55; margin-bottom: 22px; }
   .col.evaluator .explanation-text { font-size: 13.5px; }
 
   .evidence-item {
     font-size: 12.5px;
-    padding: 8px 0;
+    padding: 8px 10px;
+    margin: 0 -10px;
     border-top: 1px solid var(--rule);
     display: flex;
     justify-content: space-between;
     gap: 10px;
+    border-radius: 3px;
+    transition: background 0.15s ease;
   }
+  .evidence-item:hover { background: var(--paper); }
   .evidence-item:first-child { border-top: none; }
   .evidence-feature { color: var(--ink); }
   .evidence-value { color: var(--slate); white-space: nowrap; text-align: right; }
 
-  .empty-state {
-    text-align: center;
-    padding: 100px 20px;
-    color: var(--slate);
-  }
-  .empty-state h2 {
-    font-family: 'Source Serif 4', serif;
-    font-weight: 600;
-    color: var(--ink);
-    font-size: 18px;
+  .signal-note {
+    font-size: 12px;
+    color: var(--amber);
+    background: #fdf3e7;
+    border: 1px solid #f0d9b8;
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    line-height: 1.5;
   }
 
-  .loading-state { text-align: center; padding: 100px 20px; color: var(--slate); font-size: 14px; }
+  .input-record {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    margin-bottom: 24px;
+  }
+  .input-record summary {
+    padding: 14px 28px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--slate);
+    cursor: pointer;
+    list-style: none;
+    transition: color 0.15s ease;
+  }
+  .input-record summary:hover { color: var(--ink); }
+  .input-record summary::-webkit-details-marker { display: none; }
+  .input-record summary::before { content: "▸ "; color: var(--amber); }
+  .input-record[open] summary::before { content: "▾ "; }
+  .record-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    border-top: 1px solid var(--rule);
+    padding: 20px 28px 24px;
+  }
+  .record-group { padding-right: 18px; }
+  .record-group-title {
+    font-size: 11px; font-weight: 600; color: var(--amber);
+    text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 10px;
+  }
+  .record-row {
+    display: flex; justify-content: space-between; gap: 8px;
+    font-size: 12px; padding: 5px 6px; margin: 0 -6px; border-top: 1px solid #F0F1F3;
+    font-family: 'IBM Plex Sans', monospace; border-radius: 3px; transition: background 0.15s ease;
+  }
+  .record-row:hover { background: var(--paper); }
+  .record-row:first-of-type { border-top: none; }
+  .record-key { color: var(--slate); }
+  .record-val { color: var(--ink); font-weight: 500; text-align: right; white-space: nowrap; }
+
+  @media (max-width: 800px) {
+    .record-grid { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .col.merchant { border-right: none; border-bottom: 1px solid var(--rule); }
+  }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--slate); }
+  .empty-state h2 { font-family: 'Source Serif 4', serif; font-weight: 600; color: var(--ink); font-size: 18px; }
+  .loading-state { text-align: center; padding: 60px 20px; color: var(--slate); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -216,13 +260,29 @@
 <header>
   <div>
     <h1>Fraud Risk Explainability Engine</h1>
-    <div class="subhead"><a href="index.html" style="color:var(--slate);text-decoration:none;">← Overview</a> &nbsp;·&nbsp; One decision, two audiences — merchant and analyst, from the same evidence</div>
+    <div class="subhead"><a href="index.html">← Overview</a> &nbsp;·&nbsp; One decision, two audiences — merchant and analyst, from the same evidence</div>
   </div>
   <div class="picker">
     <select id="txn-select"><option>Loading transactions…</option></select>
     <button id="explain-btn" onclick="explainSelected()">Explain</button>
   </div>
 </header>
+
+<div class="flow-panel-wrap">
+  <div class="flow-panel" id="flow-panel">
+    <canvas id="flow-canvas"></canvas>
+    <div class="flow-stage-label" style="left:5%; top:50%;" onclick="showStageInfo('input')">Input</div>
+    <div class="flow-stage-label" style="left:24%; top:50%;" onclick="showStageInfo('tokenizer')">Tokenizer</div>
+    <div class="flow-stage-label" style="left:46%; top:50%;" onclick="showStageInfo('core')">Transformer core</div>
+    <div class="flow-stage-label" style="left:64%; top:20%;" onclick="showStageInfo('prediction')">Prediction</div>
+    <div class="flow-stage-label" style="left:64%; top:50%;" onclick="showStageInfo('explanation')">Explanation</div>
+    <div class="flow-stage-label" style="left:64%; top:80%;" onclick="showStageInfo('action')">Action</div>
+    <div class="flow-stage-label" style="left:74%; top:32%;" onclick="showStageInfo('fastshap')">FastSHAP<br>oracle check</div>
+    <div class="flow-stage-label" style="left:85%; top:20%;" onclick="showStageInfo('llm')">LLM<br>explainer</div>
+    <div class="flow-stage-label" style="left:95%; top:50%;" onclick="showStageInfo('decision')">Decision</div>
+    <div class="flow-status" id="flow-status">Select a transaction and click Explain to trace its decision</div>
+  </div>
+</div>
 
 <main id="main">
   <div class="empty-state">
@@ -234,6 +294,201 @@
 <script>
 const API_BASE = "http://localhost:8000";
 
+/* ================= Embedded 3D flow ================= */
+const flowPanel = document.getElementById("flow-panel");
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, flowPanel.clientWidth / flowPanel.clientHeight, 0.1, 1000);
+const CAMERA_BASE = new THREE.Vector3(0, 6, 46);
+camera.position.copy(CAMERA_BASE);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("flow-canvas"), antialias: true, alpha: true });
+renderer.setSize(flowPanel.clientWidth, flowPanel.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const INPUT = new THREE.Vector3(-30, 0, 0);
+const TOKENIZER = new THREE.Vector3(-17, 0, 0);
+const CORE = new THREE.Vector3(-3, 0, 0);
+const HEADS = {
+  prediction: new THREE.Vector3(9, 8, 0),
+  explanation: new THREE.Vector3(9, 0, 0),
+  action: new THREE.Vector3(9, -8, 0),
+};
+const FASTSHAP = new THREE.Vector3(16, 0, 0);   // sits on the explanation path specifically --
+                                                  // where the FastSHAP-style head gets validated
+const LLM = new THREE.Vector3(23, 0, 0);         // all three heads converge here: the grounded
+                                                  // LLM explainer synthesizes prediction + evidence + action
+const DECISION = new THREE.Vector3(30, 0, 0);
+
+function buildPath(headKey) {
+  const waypoints = headKey === "explanation"
+    ? [INPUT, TOKENIZER, CORE, HEADS.explanation, FASTSHAP, LLM, DECISION]
+    : [INPUT, TOKENIZER, CORE, HEADS[headKey], LLM, DECISION];
+  return new THREE.CatmullRomCurve3(waypoints);
+}
+const paths = { prediction: buildPath("prediction"), explanation: buildPath("explanation"), action: buildPath("action") };
+
+function addMarker(pos, color, size) {
+  const geo = new THREE.IcosahedronGeometry(size, 0);
+  const mat = new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.8 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  return mesh;
+}
+addMarker(TOKENIZER, 0xC97A2B, 1.3);
+const core = addMarker(CORE, 0xC97A2B, 2.6);
+addMarker(HEADS.prediction, 0x1F7A5C, 1.1);
+addMarker(HEADS.explanation, 0xB23A2E, 1.1);
+addMarker(HEADS.action, 0x3E5C76, 1.1);
+addMarker(FASTSHAP, 0xB23A2E, 0.9);   // matches the explanation head's color -- it's validating that head's output
+const llmMarker = addMarker(LLM, 0x6366F1, 1.6);  // indigo, matching the architecture diagram's LLM box
+
+const decisionMat = new THREE.MeshBasicMaterial({ color: 0x666f7d, transparent: true, opacity: 0.9 });
+const decisionNode = new THREE.Mesh(new THREE.SphereGeometry(1.8, 24, 24), decisionMat);
+decisionNode.position.copy(DECISION);
+scene.add(decisionNode);
+
+const N = 80;
+const headKeys = ["prediction", "explanation", "action"];
+const AMBIENT_COLOR = new THREE.Color(0xA8B7C6);
+const BURST_COLOR = new THREE.Color(0xF4C078);
+const particleData = [];
+for (let i = 0; i < N; i++) {
+  particleData.push({
+    t: Math.random(),
+    baseSpeed: 0.0022 + Math.random() * 0.0015,
+    speedMultiplier: 1,
+    path: paths[headKeys[i % 3]],
+  });
+}
+const particleGeo = new THREE.BufferGeometry();
+const positions = new Float32Array(N * 3);
+particleGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+const particleMat = new THREE.PointsMaterial({ color: AMBIENT_COLOR.getHex(), size: 0.5, transparent: true, opacity: 0.85 });
+scene.add(new THREE.Points(particleGeo, particleMat));
+
+function updateParticles() {
+  const pos = particleGeo.attributes.position.array;
+  for (let i = 0; i < N; i++) {
+    const p = particleData[i];
+    p.t += p.baseSpeed * p.speedMultiplier;
+    if (p.t > 1) p.t -= 1;
+    const point = p.path.getPointAt(Math.min(p.t, 0.999));
+    pos[i * 3] = point.x; pos[i * 3 + 1] = point.y; pos[i * 3 + 2] = point.z;
+  }
+  particleGeo.attributes.position.needsUpdate = true;
+}
+
+// mouse parallax -- camera gently follows the cursor within the panel bounds
+let mouseTargetX = 0, mouseTargetY = 0;
+flowPanel.addEventListener("mousemove", (e) => {
+  const rect = flowPanel.getBoundingClientRect();
+  mouseTargetX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+  mouseTargetY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+});
+flowPanel.addEventListener("mouseleave", () => { mouseTargetX = 0; mouseTargetY = 0; });
+
+// the "burst" -- fired on Explain click so it visibly reads as "a real
+// transaction just entered and moved through the pipeline," not just the
+// ambient idle animation. Resets every particle to the START of its path
+// (so you see it actually enter at Input, not mid-flight), speeds them up,
+// and switches them to a bright highlight color for the duration of one
+// full pass, then fades back to the normal ambient look.
+let burstActive = false;
+function triggerBurst() {
+  burstActive = true;
+  particleData.forEach((p, i) => {
+    p.t = 0;
+    p.speedMultiplier = 3.2;
+  });
+  particleMat.color.copy(BURST_COLOR);
+  llmMarker.material.opacity = 1;
+  setTimeout(() => {
+    particleData.forEach(p => { p.speedMultiplier = 1; });
+    burstActive = false;
+  }, 1800);
+}
+
+let pulsePhase = 0;
+let decisionPulseStrength = 0.04;
+function animateFlow() {
+  requestAnimationFrame(animateFlow);
+  updateParticles();
+  pulsePhase += 0.05;
+  core.rotation.y += 0.01;
+  core.rotation.x += 0.004;
+  core.scale.setScalar(1 + Math.sin(pulsePhase) * (burstActive ? 0.14 : 0.05));
+  llmMarker.rotation.y += burstActive ? 0.05 : 0.008;
+  decisionNode.scale.setScalar(1 + Math.sin(pulsePhase * 1.4) * decisionPulseStrength);
+
+  // fade the particle color back from burst-amber to ambient slate once the burst ends
+  if (!burstActive) {
+    particleMat.color.lerp(AMBIENT_COLOR, 0.02);
+  }
+
+  // smooth camera parallax toward mouse target
+  const targetX = CAMERA_BASE.x + mouseTargetX * 5;
+  const targetY = CAMERA_BASE.y - mouseTargetY * 3;
+  camera.position.x += (targetX - camera.position.x) * 0.04;
+  camera.position.y += (targetY - camera.position.y) * 0.04;
+  camera.lookAt(0, 0, 0);
+
+  renderer.render(scene, camera);
+}
+animateFlow();
+
+window.addEventListener("resize", () => {
+  camera.aspect = flowPanel.clientWidth / flowPanel.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(flowPanel.clientWidth, flowPanel.clientHeight);
+});
+
+const DECISION_COLORS = { auto_clear: 0x1F7A5C, escalate: 0xC97A2B, auto_flag: 0xB23A2E };
+const DECISION_LABELS = { auto_clear: "CLEARED", escalate: "UNDER REVIEW", auto_flag: "FLAGGED" };
+const DECISION_CLASS = { auto_clear: "clear", escalate: "escalate", auto_flag: "flag" };
+
+const STAGE_INFO = {
+  input: "The transaction's 35 raw features enter the model as an unordered set — no positional meaning assumed.",
+  tokenizer: "Every feature gets its own learned token, including a dedicated 'missing' embedding — mirroring Vulcan's own confirmed set-transformer design.",
+  core: "A shared transformer encoder, no positional encoding — feature order carries no meaning for a set.",
+  prediction: "Outputs the fraud probability from the shared representation.",
+  explanation: "Outputs a per-feature attribution vector via a FastSHAP-style objective — the backbone doubles as its own masking surrogate.",
+  action: "A learned triage decision: auto-clear, auto-flag, or escalate to a human reviewer.",
+  fastshap: "Validated against an exact TreeSHAP oracle (XGBoost) for fidelity — not just asserted.",
+  llm: "The same model and prompt template, called once per audience — forced to cite only the evidence it's given, filtered before generation.",
+  decision: "The final action, paired with two audience-aware explanations built from the same evidence.",
+};
+
+// tracks what the status bar should revert to after a stage-info popup times out
+let statusRevertTimeout = null;
+let currentDefaultStatus = { text: "Select a transaction and click Explain to trace its decision", cls: "" };
+
+function showStageInfo(key) {
+  const status = document.getElementById("flow-status");
+  clearTimeout(statusRevertTimeout);
+  status.textContent = STAGE_INFO[key];
+  status.className = "flow-status stage-info";
+  statusRevertTimeout = setTimeout(() => {
+    status.textContent = currentDefaultStatus.text;
+    status.className = "flow-status " + currentDefaultStatus.cls;
+  }, 4200);
+}
+
+function updateFlowForDecision(d) {
+  const color = DECISION_COLORS[d.decision] || 0x666f7d;
+  decisionMat.color.setHex(color);
+  decisionPulseStrength = 0.05 + d.fraud_probability * 0.3;
+  const text = `${DECISION_LABELS[d.decision] || d.decision} · ${(d.fraud_probability * 100).toFixed(1)}% fraud probability`;
+  const cls = DECISION_CLASS[d.decision] || "";
+  currentDefaultStatus = { text, cls };
+  clearTimeout(statusRevertTimeout);
+  const status = document.getElementById("flow-status");
+  status.textContent = text;
+  status.className = "flow-status " + cls;
+}
+
+/* ================= Dashboard logic ================= */
 async function loadTransactions() {
   const res = await fetch(`${API_BASE}/api/transactions`);
   const txns = await res.json();
@@ -255,15 +510,22 @@ function stampText(decision) {
   return "FLAGGED";
 }
 
+function renderInputRecord(inputRecord) {
+  const groups = Object.entries(inputRecord).map(([groupName, items]) => {
+    const rows = items.map(item =>
+      `<div class="record-row"><span class="record-key">${item.label}</span><span class="record-val">${item.value}</span></div>`
+    ).join("");
+    return `<div class="record-group"><div class="record-group-title">${groupName}</div>${rows}</div>`;
+  }).join("");
+  return `<details class="input-record"><summary>Full input record — every parameter fed into the model</summary><div class="record-grid">${groups}</div></details>`;
+}
+
 function renderEvidence(items, audience) {
   return items.map(item => {
     const value = audience === "user"
       ? (item.band || item.value || "—")
       : `${item.raw_value} (attr: ${item.attribution_value > 0 ? "+" : ""}${item.attribution_value.toFixed(3)})`;
-    return `<div class="evidence-item">
-      <span class="evidence-feature">${item.label}</span>
-      <span class="evidence-value">${value}</span>
-    </div>`;
+    return `<div class="evidence-item"><span class="evidence-feature">${item.label}</span><span class="evidence-value">${value}</span></div>`;
   }).join("");
 }
 
@@ -273,11 +535,16 @@ async function explainSelected() {
   btn.disabled = true;
   btn.textContent = "Explaining…";
   document.getElementById("main").innerHTML = `<div class="loading-state">Running inference and generating explanations…</div>`;
+  document.getElementById("flow-status").textContent = "Tracing this transaction through the model…";
+  document.getElementById("flow-status").className = "flow-status";
+  triggerBurst();
 
   try {
     const res = await fetch(`${API_BASE}/api/explain/${txnId}`);
     const d = await res.json();
     const pct = (d.fraud_probability * 100).toFixed(1);
+
+    updateFlowForDecision(d);
 
     document.getElementById("main").innerHTML = `
       <div class="case-header">
@@ -287,6 +554,7 @@ async function explainSelected() {
         </div>
         <div class="stamp ${stampClass(d.decision)}">${stampText(d.decision)}</div>
       </div>
+      ${renderInputRecord(d.input_record)}
       <div class="prob-bar-wrap">
         <div class="prob-label"><span>Fraud probability</span><span>${pct}%</span></div>
         <div class="prob-track"><div class="prob-fill" style="width:${pct}%"></div></div>
@@ -296,13 +564,14 @@ async function explainSelected() {
           <div class="col-label">Merchant view</div>
           <div class="col-sub">Plain language, no sensitive detection signals disclosed</div>
           <div class="explanation-text">${d.user_explanation}</div>
-          ${renderEvidence(d.user_evidence, "user")}
+          ${renderEvidence(d.user_evidence.items, "user")}
         </div>
         <div class="col evaluator">
           <div class="col-label">Analyst view</div>
           <div class="col-sub">Full detail, exact values and attribution weights</div>
           <div class="explanation-text">${d.evaluator_explanation}</div>
-          ${renderEvidence(d.evaluator_evidence, "evaluator")}
+          ${d.evaluator_evidence.signal_note ? `<div class="signal-note">Internal note (not shown to merchant): ${d.evaluator_evidence.signal_note}</div>` : ""}
+          ${renderEvidence(d.evaluator_evidence.items, "evaluator")}
         </div>
       </div>
     `;

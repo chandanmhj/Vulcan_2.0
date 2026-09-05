@@ -16,6 +16,8 @@ was never given the information in the first place.
 import json
 import os
 
+import numpy as np
+
 from src.api.sensitivity_taxonomy import (
     ALL_FEATURE_NAMES, SENSITIVITY_TAGS, DISPLAY_LABELS,
 )
@@ -63,6 +65,56 @@ def _band_value(feature_name, value, bands):
         return BAND_LABELS[4]
 
 
+def _signal_strength_note(top, audience_eligible_values, true_global_max, audience):
+    """Detects three honest-disclosure cases the raw top-k selection hides.
+    Critically, "how strong is this signal" is judged relative to what's
+    actually ELIGIBLE for this audience -- comparing against the full,
+    unfiltered attribution array (including restricted features) would
+    unfairly make safe features look weak whenever the true dominant driver
+    happens to be a restricted one, which is common (the strongest overall
+    predictor in this system is a restricted feature). That was a real bug:
+    a genuinely strong, well-differentiated safe-feature set was being
+    mislabeled as "nothing stood out" purely because a much larger
+    restricted value was part of the old comparison baseline.
+
+    (1) a restricted feature dominates the true decision, but nothing
+        eligible for THIS audience comes close -- for the user audience,
+        say so honestly (an internal signal drove it) rather than implying
+        no strong reason exists at all.
+    (2) among what's actually eligible to show, nothing stands out --
+        genuine ambiguity, not a disclosure artifact.
+    (3) eligible top values are suspiciously uniform -- efficiency-axiom
+        calibration dominating over real signal (documented limitation).
+    """
+    if not top:
+        return None
+    top_values = [abs(v) for _, _, v in top]
+    max_shown = max(top_values)
+    mean_eligible = float(np.mean(audience_eligible_values)) if len(audience_eligible_values) else 0.0
+
+    if audience == "user" and true_global_max > max_shown * 1.8:
+        return ("Note: the strongest driver of this decision is an internal risk "
+                "signal that is not disclosed to merchants. Explain plainly that "
+                "the assessment relied primarily on an internal detection signal "
+                "that can't be shared in detail, and that the factors listed below "
+                "played a smaller, supporting role -- don't imply they were the main reason.")
+
+    if mean_eligible > 0 and max_shown < mean_eligible * 1.5:
+        return ("Note: none of these factors stood out meaningfully above the "
+                "typical signal level for this transaction -- this looks broadly "
+                "consistent with normal patterns. Do not overstate any single "
+                "item as a strong driver of the decision.")
+
+    relative_spread = (max_shown - min(top_values)) / max_shown if max_shown > 0 else 0
+    if relative_spread < 0.15 and len(top_values) >= 4:
+        return ("Note: these factors carry unusually similar weight to each "
+                "other, which suggests the decision reflects a broad combination "
+                "of factors rather than one or two dominant, individually strong "
+                "reasons. Describe it that way rather than treating each as an "
+                "independently compelling cause.")
+    return None
+
+
 def build_evidence_package(attribution, raw_values, audience, top_k=6, bands=None):
     """
     attribution: array-like, length == len(ALL_FEATURE_NAMES) -- the
@@ -98,6 +150,9 @@ def build_evidence_package(attribution, raw_values, audience, top_k=6, bands=Non
 
     candidates.sort(key=lambda x: abs(x[2]), reverse=True)
     top = candidates[:top_k]
+    audience_eligible_values = [abs(v) for _, _, v in candidates]
+    true_global_max = float(np.abs(attribution).max())
+    signal_note = _signal_strength_note(top, audience_eligible_values, true_global_max, audience)
 
     evidence = []
     for name, tag, attr_value in top:
@@ -124,7 +179,7 @@ def build_evidence_package(attribution, raw_values, audience, top_k=6, bands=Non
                 item["value"] = str(raw_val)
         evidence.append(item)
 
-    return evidence
+    return {"items": evidence, "signal_note": signal_note}
 
 
 def assert_no_restricted_leak(evidence_package):
@@ -133,9 +188,12 @@ def assert_no_restricted_leak(evidence_package):
     OR if a numeric feature slipped through unbanded (shown as a raw
     'value' instead of a qualitative 'band') -- both are leaks of exact
     figures a merchant shouldn't see, just via different code paths.
-    Used directly by the sanitization test suite (next file to build)."""
+    Accepts either the new {"items": [...], "signal_note": ...} shape or a
+    bare list, for backward compatibility.
+    Used directly by the sanitization test suite."""
+    items = evidence_package["items"] if isinstance(evidence_package, dict) else evidence_package
     restricted_names = {name for name, tag in zip(ALL_FEATURE_NAMES, SENSITIVITY_TAGS) if tag == "restricted"}
-    for item in evidence_package:
+    for item in items:
         if item["feature"] in restricted_names:
             raise AssertionError(f"LEAK: restricted feature '{item['feature']}' found in user-facing evidence")
         if "raw_value" in item or "attribution_value" in item:

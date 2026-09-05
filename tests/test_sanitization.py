@@ -84,13 +84,13 @@ def test_evaluator_package_has_strictly_more_detail(loaded_model_and_data):
         user_evidence = build_evidence_package(attributions[i], raw_values, audience="user")
         eval_evidence = build_evidence_package(attributions[i], raw_values, audience="evaluator")
 
-        for item in eval_evidence:
+        for item in eval_evidence["items"]:
             assert "attribution_value" in item, (
                 f"Evaluator evidence for row {i} is missing exact attribution values -- "
                 f"has it accidentally been sanitized like the user package?"
             )
 
-        for item in user_evidence:
+        for item in user_evidence["items"]:
             assert "attribution_value" not in item and "raw_value" not in item, (
                 f"User evidence for row {i} contains exact values -- sanitization was bypassed."
             )
@@ -109,7 +109,7 @@ def test_restricted_features_can_appear_in_evaluator_package(loaded_model_and_da
     for i in range(n_checked):
         raw_values = _raw_values_for_row(df, i)
         eval_evidence = build_evidence_package(attributions[i], raw_values, audience="evaluator", top_k=6)
-        if any(item["feature"] in restricted_names for item in eval_evidence):
+        if any(item["feature"] in restricted_names for item in eval_evidence["items"]):
             saw_a_restricted_feature = True
             break
 
