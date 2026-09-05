@@ -1,6 +1,6 @@
 # Fraud Risk Explainability Engine
 
-**Razorpay AI Buildathon — Track 02: AI Risk Manager**
+**Razorpay AI Buildathon — Track: Open track**
 
 A calibrated, evidence-grounded fraud triage system designed to reduce **false-positive merchant freezes** while preserving fraud detection performance. For every flagged transaction, it produces an **audience-aware explanation**: sanitized evidence for merchants and full evidence for reviewers.
 
