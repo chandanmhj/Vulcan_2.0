@@ -1,5 +1,7 @@
 <h1 align="center">Vulcan</h1>
 
+Explore a payment fraud model’s decisions with transaction evidence, risk scores and explanations.
+
 <p align="center">
   <strong>Fraud Risk Explainability Engine</strong><br>
   Razorpay AI Buildathon · Open Track
@@ -215,3 +217,7 @@ These trap cases are genuine payments large enough to trigger suspicion under a 
 | [`notebooks/`](./notebooks/) | Analysis and experiments |
 | [`tests/`](./tests/) | Unit tests and checks for sensitive information |
 | [`docs/`](./docs/) | Architecture notes, pitch, and supporting material |
+
+## Local setup
+
+In a Python virtual environment, run `python -m pip install -r requirements.txt`. With the trained model and validation data available, run `python -m uvicorn src.api.server:app --port 8000` and inspect `/docs`.
